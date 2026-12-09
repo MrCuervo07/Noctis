@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Noctis</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#000;--c:#0e0b14;--l:#241b35;--t:#ece8f5;--m:#8d84a3;--p:#9b5cff;--p2:#6d28d9}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--t);font:15px/1.45 system-ui,sans-serif;max-width:520px;margin:0 auto;padding:0 14px 40px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input{font:inherit;color:var(--t);background:var(--c);border:1px solid var(--l);border-radius:12px;padding:11px;width:100%;min-width:0}
+input:focus,button:focus-visible{outline:2px solid var(--p)}
+[hidden]{display:none!important}
+.logo{font-size:26px;font-weight:800;color:var(--p);letter-spacing:1px}
+header{display:flex;align-items:center;gap:6px;padding:14px 0;border-bottom:1px solid var(--l);margin-bottom:12px}
+header .logo{flex:1;font-size:22px}header button{color:var(--m);padding:6px 8px}
+.btn{background:var(--p2);color:#fff;border-radius:10px;padding:10px 16px;font-weight:600}
+.card{background:var(--c);border:1px solid var(--l);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px}.g{flex:1;min-width:0}.s{color:var(--m);font-size:13px}
+.card img,.card video{width:100%;border-radius:10px;margin-top:8px;max-height:420px;object-fit:cover;background:#000}
+#vlogin{text-align:center;padding-top:22vh;display:flex;flex-direction:column;gap:12px}
+.tool{border:1px solid var(--l);border-radius:10px;padding:7px 12px;color:#c4a3ff;cursor:pointer}
+.u{background:var(--p);color:#000;border-radius:10px;padding:0 7px;font-size:12px;font-weight:700}
+#msgs{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.m{max-width:82%;padding:8px 12px;border-radius:14px;background:var(--c);border:1px solid var(--l);overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--p2);border-color:var(--p2)}
+#sh{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.panel{width:100%;max-width:520px;background:var(--c);border-radius:18px 18px 0 0;padding:14px 16px 24px}
+.panel button{display:block;width:100%;text-align:left;padding:13px 2px;border-bottom:1px solid var(--l)}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--p2);padding:10px 16px;border-radius:12px;z-index:10}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0/dist/umd/supabase.js"></script>
+</head>
+<body>
+<div id="vlogin" hidden>
+<h1 class="logo">Noctis</h1><p class="s">La red social para gamers</p>
+<button class="btn" onclick="login('google')">Continuar con Google</button>
+<button class="btn" onclick="login('discord')">Continuar con Discord</button>
+<p class="s">Steam llegará pronto.</p>
+</div>
+
+<div id="app" hidden>
+<header><div class="logo">Noctis</div><button onclick="loadFeed()">Inicio</button><button onclick="loadChats()">Chats</button><button onclick="sb.auth.signOut().then(()=>location.reload())">Salir</button></header>
+
+<section id="vfeed">
+<div class="card"><input id="np" maxlength="500" placeholder="Publicá tu pensamiento…">
+<p class="s" id="fn" style="margin-top:6px"></p>
+<div class="row" style="margin-top:8px"><label class="tool">Foto<input type="file" accept="image/*" hidden onchange="pick(this)"></label><label class="tool">Video<input type="file" accept="video/*" hidden onchange="pick(this)"></label><span class="g"></span><button class="btn" id="pb" onclick="pub()">Publicar</button></div></div>
+<div id="posts"></div>
+</section>
+
+<section id="vchats" hidden>
+<input id="q" placeholder="Buscar jugadores por usuario…" oninput="find()">
+<div id="res" style="margin-top:8px"></div>
+<div id="cl" style="margin-top:8px"></div>
+</section>
+
+<section id="vchat" hidden>
+<div class="row"><button onclick="loadChats()" style="font-size:26px">‹</button><b class="g" id="cn"></b><button onclick="menu(cur.id,cur.n)" aria-label="Opciones" style="font-size:22px">⋯</button></div>
+<div id="msgs"></div>
+<div class="row"><input id="ci" maxlength="1000" placeholder="Escribí un mensaje…" onkeydown="if(event.key==='Enter')send()"><button class="btn" onclick="send()">Enviar</button></div>
+</section>
+</div>
+
+<div id="sh" hidden onclick="if(event.target===this)closeSh()"></div>
+<div id="toast" hidden></div>
+
+<script>
+// Datos de tu proyecto Supabase (la clave publicable es segura en el navegador)
+const U='https://jqtjprfewronjkhpdxwv.supabase.co',K='sb_publishable_Efk9fGljDG2lUSaE_cOOWA_LVmZh365';
+
+const sb=supabase.createClient(U,K),$=i=>document.getElementById(i);
+let me,blocks=new Set(),mutes={},cur=null,file=null,mt=null;
+const esc=t=>{const d=document.createElement('div');d.textContent=t??'';return d.innerHTML};
+const toast=t=>{const e=$('toast');e.textContent=t;e.hidden=false;setTimeout(()=>e.hidden=true,3000)};
+const isMuted=id=>mutes[id]&&new Date(mutes[id])>new Date();
+function show(v){$('vlogin').hidden=v!=='login';$('app').hidden=v==='login';['feed','chats','chat'].forEach(x=>$('v'+x).hidden=x!==v)}
+
+const login=p=>sb.auth.signInWithOAuth({provider:p,options:{redirectTo:location.origin+location.pathname}});
+sb.auth.onAuthStateChange((_,s)=>{if(s&&!me){me=s.user;start()}else if(!s){me=null;show('login')}});
+sb.auth.getSession().then(({data})=>{if(!data.session)show('login')});
+
+async function rel(){
+const [b,m]=await Promise.all([sb.from('blocks').select('blocked').eq('blocker',me.id),sb.from('mutes').select('muted_id,until').eq('user_id',me.id)]);
+blocks=new Set((b.data||[]).map(x=>x.blocked));mutes={};(m.data||[]).forEach(x=>{if(new Date(x.until)>new Date())mutes[x.muted_id]=x.until})}
+
+async function start(){await rel();loadFeed();
+sb.channel('m').on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'receiver=eq.'+me.id},p=>{const m=p.new;if(blocks.has(m.sender))return;
+if(cur&&cur.id===m.sender&&!$('vchat').hidden){$('msgs').insertAdjacentHTML('beforeend',bub(m));seen()}else if(!$('vchats').hidden)loadChats()}).subscribe()}
+
+/* ---------- Publicaciones ---------- */
+async function loadFeed(){show('feed');
+const {data}=await sb.from('posts').select('*,profiles(username)').order('created_at',{ascending:false}).limit(50);
+$('posts').innerHTML=(data||[]).filter(p=>!blocks.has(p.user_id)).map(p=>`<div class="card"><div class="row"><b class="g">${esc(p.profiles?.username)}</b>${p.user_id!==me.id?`<button data-i="${p.user_id}" data-n="${esc(p.profiles?.username)}" onclick="menu(this.dataset.i,this.dataset.n)" aria-label="Opciones">⋯</button>`:''}</div>${p.body?`<p>${esc(p.body)}</p>`:''}${p.media_type==='video'?`<video src="${p.media_url}" controls playsinline preload="metadata"></video>`:p.media_url?`<img src="${p.media_url}" alt="">`:''}</div>`).join('')||'<p class="s">Todavía no hay publicaciones.</p>'}
+
+const dur=f=>new Promise(r=>{const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>r(v.duration);v.onerror=()=>r(999);v.src=URL.createObjectURL(f)});
+const shrink=f=>new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1280/i.width),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.7)};i.src=URL.createObjectURL(f)});
+const setFile=f=>{file=f;$('fn').textContent=f?f.name:''};
+async function pick(inp){const f=inp.files[0];inp.value='';if(!f)return;
+if(f.type.startsWith('video')){if(f.size>12e6)return toast('El video pesa más de 12 MB');if(await dur(f)>30)return toast('Máximo 30 segundos')}
+setFile(f)}
+async function pub(){const body=$('np').value.trim();if(!body&&!file)return;$('pb').disabled=true;
+try{let url=null,type=null;
+if(file){type=file.type.startsWith('video')?'video':'image';const blob=type==='image'?await shrink(file):file;const path=`${me.id}/${Date.now()}.${type==='image'?'jpg':(file.name.split('.').pop()||'mp4')}`;
+const up=await sb.storage.from('media').upload(path,blob);if(up.error)throw up.error;url=sb.storage.from('media').getPublicUrl(path).data.publicUrl}
+const r=await sb.from('posts').insert({user_id:me.id,body,media_url:url,media_type:type});if(r.error)throw r.error;
+$('np').value='';setFile(null);loadFeed()}catch(e){toast('No se pudo publicar')}
+$('pb').disabled=false}
+
+/* ---------- Chats ---------- */
+async function loadChats(){show('chats');
+const {data}=await sb.from('messages').select('*').or(`sender.eq.${me.id},receiver.eq.${me.id}`).order('created_at',{ascending:false}).limit(200);
+const c={};(data||[]).forEach(m=>{const o=m.sender===me.id?m.receiver:m.sender;if(blocks.has(o))return;c[o]=c[o]||{last:m,n:0};if(m.receiver===me.id&&!m.read_at)c[o].n++});
+const ids=Object.keys(c);const nm=ids.length?Object.fromEntries((await sb.from('profiles').select('id,username').in('id',ids)).data.map(p=>[p.id,p.username])):{};
+$('cl').innerHTML=ids.map(id=>`<div class="card row" data-i="${id}" data-n="${esc(nm[id])}" onclick="openC(this.dataset.i,this.dataset.n)"><div class="g"><b>${esc(nm[id])}</b>${isMuted(id)?' 🔇':''}<div class="s">${esc(c[id].last.body)}</div></div>${c[id].n&&!isMuted(id)?`<span class="u">${c[id].n}</span>`:''}</div>`).join('')||'<p class="s">Buscá a alguien para empezar a chatear.</p>'}
+
+async function find(){const q=$('q').value.trim();if(q.length<2){$('res').innerHTML='';return}
+const {data}=await sb.from('profiles').select('id,username').ilike('username',q+'%').neq('id',me.id).limit(8);
+$('res').innerHTML=(data||[]).filter(p=>!blocks.has(p.id)).map(p=>`<div class="card" data-i="${p.id}" data-n="${esc(p.username)}" onclick="openC(this.dataset.i,this.dataset.n)">${esc(p.username)}</div>`).join('')}
+
+const bub=m=>`<div class="m${m.sender===me.id?' me':''}">${esc(m.body)}</div>`;
+// si el chat está silenciado, los mensajes no se marcan como vistos
+function seen(){if(!cur||isMuted(cur.id))return;sb.from('messages').update({read_at:new Date().toISOString()}).eq('sender',cur.id).eq('receiver',me.id).is('read_at',null).then(()=>{})}
+async function openC(id,n){cur={id,n};show('chat');$('cn').textContent=n+(isMuted(id)?' 🔇':'');
+const {data}=await sb.from('messages').select('*').or(`and(sender.eq.${me.id},receiver.eq.${id}),and(sender.eq.${id},receiver.eq.${me.id})`).order('created_at').limit(200);
+$('msgs').innerHTML=(data||[]).map(bub).join('');$('msgs').lastElementChild?.scrollIntoView();seen()}
+async function send(){const b=$('ci').value.trim();if(!b||!cur)return;$('ci').value='';
+const r=await sb.from('messages').insert({sender:me.id,receiver:cur.id,body:b}).select().single();
+if(r.error)return toast('No se pudo enviar');$('msgs').insertAdjacentHTML('beforeend',bub(r.data));$('msgs').lastElementChild.scrollIntoView()}
+
+/* ---------- Moderación: silenciar, bloquear, reportar ---------- */
+function menu(id,n){mt={id,n};$('sh').innerHTML=`<div class="panel"><b>${esc(n)}</b>
+<button onclick="mute(1)">Silenciar 1 día</button><button onclick="mute(3)">Silenciar 3 días</button><button onclick="mute(5)">Silenciar 5 días</button>${isMuted(id)?'<button onclick="mute(0)">Quitar silencio</button>':''}
+<button onclick="blk()">Bloquear</button><button onclick="rep()">Reportar a esta persona</button>
+<p class="s" style="margin:8px 0">Al reportar, un moderador podrá leer la conversación entre ustedes dos.</p><button onclick="closeSh()">Cancelar</button></div>`;$('sh').hidden=false}
+const closeSh=()=>$('sh').hidden=true;
+async function mute(d){if(d)await sb.from('mutes').upsert({user_id:me.id,muted_id:mt.id,until:new Date(Date.now()+d*864e5-6e4).toISOString()});
+else await sb.from('mutes').delete().eq('user_id',me.id).eq('muted_id',mt.id);
+await rel();closeSh();toast(d?`Silenciado ${d} d`:'Silencio quitado');if(cur&&cur.id===mt.id)$('cn').textContent=cur.n+(isMuted(cur.id)?' 🔇':'')}
+async function blk(){await sb.from('blocks').upsert({blocker:me.id,blocked:mt.id});await rel();closeSh();toast('Persona bloqueada');$('vchat').hidden?loadFeed():loadChats()}
+async function rep(){const r=await sb.from('reports').insert({reporter:me.id,reported:mt.id});closeSh();toast(r.error?'No se pudo enviar':'Reporte enviado. Gracias.')}
+</script>
+</body>
+</html>
